@@ -97,8 +97,11 @@ function parseDemandQuery(query) {
   else if (/设计|剪辑|视频|建模|ps|pr/i.test(query)) state.use = "design";
   else if (/网课|办公|论文|学习|追剧/i.test(query)) state.use = "study";
 
+  if (/理工|工科|计算机|软件|电气|自动化|机械|土木/i.test(query)) state.track = "stem";
+  else if (/非理工|文科|法学|经管|财会|语言|新闻|教育/i.test(query)) state.track = "nonStem";
+
   if (/轻薄|轻便|便携|出门|续航/i.test(query)) state.preference = "light";
-  else if (/性能|显卡|高刷|帧率|渲染|电竞|游戏/i.test(query)) state.preference = "power";
+  else if (/性能|显卡|高刷|帧率|渲染|电竞|游戏|本地部署|cuda/i.test(query)) state.preference = "power";
 
   state.query = query;
 }
@@ -138,27 +141,54 @@ function buildProductSearchUrl(laptop) {
   return buildSearchUrl(`${laptop.name} ${laptop.price}元 价格`);
 }
 
+function laptopFacts(laptop) {
+  const text = `${laptop.name} ${laptop.chip}`;
+  return {
+    hasDiscreteGpu: /(?:RTX|GTX|RX\s?\d{3,4})/i.test(text),
+    memory: Number(text.match(/(?:^|\D)(16|24|32|48|64)G(?:\D|$)/i)?.[1] || 0),
+    weight: Number.parseFloat(laptop.weight) || 9,
+    hasOled: /OLED/i.test(laptop.screen)
+  };
+}
+
+function scoreUseFit(laptop) {
+  const facts = laptopFacts(laptop);
+  if (state.use === "game") return (laptop.profile === "power" ? 7 : -8) + (facts.hasDiscreteGpu ? 3 : -4);
+  if (state.use === "design") return (laptop.profile === "power" ? 5 : laptop.profile === "balanced" ? 2 : 0) + (facts.hasDiscreteGpu ? 2 : 0) + (facts.hasOled ? 1 : 0);
+  if (state.use === "code") return (laptop.profile === "balanced" ? 4 : laptop.profile === "light" ? 3 : 1) + (facts.memory >= 32 ? 2 : 0);
+  return (laptop.profile === "light" ? 5 : laptop.profile === "balanced" ? 3 : -5) + (facts.weight <= 1.5 ? 2 : 0) - (facts.hasDiscreteGpu ? 2 : 0);
+}
+
 function scoreTrackFit(laptop) {
+  const facts = laptopFacts(laptop);
   if (state.track === "stem") {
-    if (laptop.uses.includes("code")) return 4;
-    if (laptop.uses.includes("game") || laptop.uses.includes("design")) return 2;
+    if (laptop.uses.includes("code")) return 2 + (facts.memory >= 32 ? 1 : 0);
+    if (laptop.uses.includes("design")) return 1;
     return 0;
   }
-  if (laptop.uses.includes("study")) return 4;
-  if (laptop.uses.includes("design")) return 2;
+  if (laptop.uses.includes("study")) return 2;
+  if (laptop.uses.includes("design")) return 1;
   if (laptop.profile === "light") return 1;
   return 0;
+}
+
+function scoreExplicitNeeds(laptop) {
+  if (!/(本地部署|本地模型|cuda|三维|建模)/i.test(state.query)) return 0;
+  const facts = laptopFacts(laptop);
+  return (facts.hasDiscreteGpu ? 4 : -5) + (facts.memory >= 32 ? 2 : 0);
 }
 
 function scoreLaptop(laptop) {
   let score = 0;
   if (laptop.price >= state.min && laptop.price <= state.max) score += 7;
   else score -= Math.min(6, Math.abs(laptop.price - (laptop.price < state.min ? state.min : state.max)) / 700);
+  score += scoreUseFit(laptop);
   score += scoreTrackFit(laptop);
+  score += scoreExplicitNeeds(laptop);
   if (laptop.uses.includes(state.use)) score += 5;
-  if (laptop.profile === state.preference) score += 3;
+  if (laptop.profile === state.preference) score += 4;
   if (state.preference === "balanced" && laptop.profile !== "power") score += 1;
-  score += webEvidence.get(laptop.id)?.webScore || 0;
+  score += Math.min(4, webEvidence.get(laptop.id)?.webScore || 0);
   return score;
 }
 
@@ -213,7 +243,7 @@ function renderProducts() {
           ${sourceLinks ? `<div class="web-sources"><b>全网来源 ${(evidence.sources || []).length}</b>${sourceLinks}</div>` : ""}
         </div>
         <div class="product-price">
-          <div><span class="price">${formatPrice(laptop.price)}</span><span class="price-label">参考活动价</span></div>
+          <div><span class="price">${formatPrice(laptop.price)}</span><span class="price-label">参考价 · 下单前核价</span></div>
           <div class="price-actions">
             <a class="product-search" href="${buildProductSearchUrl(laptop)}" target="_blank" rel="noopener noreferrer" title="搜索${laptop.name}全网价格">搜全网</a>
             <button class="save-product ${saved ? "saved" : ""}" type="button" data-save-id="${laptop.id}" aria-label="${saved ? "取消收藏" : "收藏"}${laptop.name}" title="${saved ? "取消收藏" : "收藏"}">${saved ? "♥" : "♡"}</button>
@@ -243,6 +273,7 @@ async function refreshWebRecommendations() {
         candidates,
         use: labels.use[state.use],
         preference: labels.preference[state.preference],
+        track: labels.track[state.track],
         query: state.query
       })
     });

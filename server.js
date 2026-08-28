@@ -115,7 +115,7 @@ async function handleWebRecommendations(request, response) {
     if (!candidates.length) return sendJson(response, 400, { error: "No candidates supplied" });
 
     const names = candidates.map(candidate => `"${candidate.name}"`).join(" OR ");
-    const context = [body.use, body.preference, body.query].filter(Boolean).join(" ");
+    const context = [body.track, body.use, body.preference, body.query].filter(Boolean).join(" ");
     const query = `2026 笔记本电脑 评测 价格 ${context} ${names}`;
     const webResults = await searchBing(query);
     sendJson(response, 200, {

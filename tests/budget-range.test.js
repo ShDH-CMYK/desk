@@ -68,6 +68,13 @@ function loadPicker(overrides = {}) {
   return elements;
 }
 
+function clickChoice(elements, selector, dataKey, value) {
+  const button = createElement({ dataset: { [dataKey]: value } });
+  button.closest = () => button;
+  button.parentElement = { querySelectorAll: () => [button] };
+  elements[selector].listeners.click({ target: button });
+}
+
 test("拖动最低预算到上限时不会改变最高预算", () => {
   const elements = loadPicker();
 
@@ -135,7 +142,9 @@ test("需求搜索栏可以解析预算和用途", () => {
 
   assert.equal(Number(elements["#minBudget"].value), 8000);
   assert.equal(Number(elements["#maxBudget"].value), 10000);
-  assert.match(elements["#productList"].innerHTML, /联想 Yoga Air 14/);
+  const lightTags = elements["#productList"].innerHTML.match(/class="profile-tag light">轻薄本/g) || [];
+  assert.equal(lightTags.length, 3);
+  assert.match(elements["#productList"].innerHTML, /32G/);
 });
 
 test("全网搜索链接包含当前价位和用途条件", () => {
@@ -192,9 +201,8 @@ test("全网证据返回后会重新排序推荐机型", async () => {
 
   await scheduledSearch();
 
-  const dellIndex = elements["#productList"].innerHTML.indexOf("戴尔 Inspiron 14 Plus");
-  const hpIndex = elements["#productList"].innerHTML.indexOf("惠普战 66 七代");
-  assert.ok(dellIndex >= 0 && dellIndex < hpIndex);
+  const firstModel = elements["#productList"].innerHTML.match(/<h3>([^<]+)/)?.[1];
+  assert.equal(firstModel, "戴尔 Inspiron 14 Plus");
   assert.match(elements["#productList"].innerHTML, /全网来源 1/);
 });
 
@@ -208,11 +216,7 @@ test("本地推荐库只包含Windows机型", () => {
 test("切换专业方向会改变推荐排序", () => {
   const elements = loadPicker();
   const initial = elements["#productList"].innerHTML;
-  let trackButton = createElement({ dataset: { track: "nonStem" } });
-  trackButton.closest = () => trackButton;
-  trackButton.parentElement = { querySelectorAll: () => [trackButton] };
-
-  elements["#trackControl"].listeners.click({ target: trackButton });
+  clickChoice(elements, "#trackControl", "track", "nonStem");
 
   assert.notEqual(elements["#productList"].innerHTML, initial);
   assert.match(elements["#resultEyebrow"].textContent, /非理工科方向候选/);
@@ -225,4 +229,27 @@ test("每张推荐卡片都显示机型分类标签", () => {
 
   assert.ok(cards.length > 0);
   assert.equal(tags.length, cards.length);
+});
+
+test("游戏用途优先推荐游戏本", () => {
+  const elements = loadPicker();
+  clickChoice(elements, "#useControl", "use", "game");
+
+  const tags = elements["#productList"].innerHTML.match(/class="profile-tag power">游戏本/g) || [];
+  assert.equal(tags.length, 3);
+});
+
+test("普通办公默认不把游戏本排进前三", () => {
+  const elements = loadPicker();
+
+  assert.doesNotMatch(elements["#productList"].innerHTML, /class="profile-tag power">游戏本/);
+});
+
+test("明确本地AI需求才提高独显机型优先级", () => {
+  const elements = loadPicker();
+  elements["#demandInput"].value = "预算 8000 元，编程并本地部署模型，需要 CUDA";
+  elements["#demandSearchButton"].listeners.click();
+
+  assert.match(elements["#productList"].innerHTML, /RTX/);
+  assert.match(elements["#productList"].innerHTML, /class="profile-tag power">游戏本/);
 });
