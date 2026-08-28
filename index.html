@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="面向大学生的电脑选配工具，根据预算、使用场景和偏好生成推荐清单。" />
+    <title>课桌配置局｜大学生电脑选配</title>
+    <link rel="preconnect" href="https://images.unsplash.com" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="课桌配置局首页">
+        <span class="brand-mark" aria-hidden="true">课</span>
+        <span>课桌配置局</span>
+      </a>
+      <div class="topbar-note">2026 大学生购机参考</div>
+      <button class="saved-button" id="savedButton" type="button" title="查看收藏">
+        <span aria-hidden="true">♡</span>
+        <span>收藏</span>
+        <span class="saved-count" id="savedCount">0</span>
+      </button>
+    </header>
+
+    <main class="app-shell">
+      <aside class="control-panel" aria-label="电脑选配条件">
+        <div class="panel-heading">
+          <p class="eyebrow">你的购机条件</p>
+          <h1>把钱花在<br /><span>真正用得到</span>的地方</h1>
+          <p class="intro">先定预算和日常用途，马上得到一份适合大学四年的电脑清单。</p>
+        </div>
+
+        <div class="demand-search">
+          <label for="demandInput">一句话描述需求</label>
+          <div class="demand-search-row">
+            <input id="demandInput" type="search" autocomplete="off" placeholder="例如：6000 元，轻薄编程" />
+            <button id="demandSearchButton" type="button" aria-label="搜索需求" title="解析需求">↗</button>
+          </div>
+          <small id="demandHint">支持预算、用途、轻薄或性能关键词</small>
+        </div>
+
+        <form id="pickerForm">
+          <fieldset class="control-group">
+            <legend>专业方向</legend>
+            <div class="segmented" id="trackControl">
+              <button class="segment active" type="button" data-track="stem" aria-pressed="true">理工科</button>
+              <button class="segment" type="button" data-track="nonStem" aria-pressed="false">非理工科</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="control-group budget-group">
+            <div class="group-label-row">
+              <legend>预算区间</legend>
+              <output id="budgetOutput">¥4,000 — ¥8,000</output>
+            </div>
+            <div class="range-wrap" id="rangeWrap">
+              <div class="range-track" aria-hidden="true"><div class="range-fill" id="rangeFill"></div></div>
+              <input id="minBudget" type="range" min="3000" max="30000" step="500" value="4000" aria-label="最低预算" />
+              <input id="maxBudget" type="range" min="3000" max="30000" step="500" value="8000" aria-label="最高预算" />
+            </div>
+            <div class="range-scale"><span>¥3,000</span><span>¥30,000+</span></div>
+          </fieldset>
+
+          <fieldset class="control-group">
+            <legend>主要用途</legend>
+            <div class="choice-grid" id="useControl">
+              <button class="choice active" type="button" data-use="study" aria-pressed="true"><b>网课办公</b><small>论文 · 表格 · 追剧</small></button>
+              <button class="choice" type="button" data-use="code" aria-pressed="false"><b>编程开发</b><small>IDE · 虚拟机 · 数据</small></button>
+              <button class="choice" type="button" data-use="design" aria-pressed="false"><b>设计剪辑</b><small>PS · PR · 建模</small></button>
+              <button class="choice" type="button" data-use="game" aria-pressed="false"><b>游戏竞技</b><small>网游 · 3A · 高刷</small></button>
+            </div>
+          </fieldset>
+
+          <fieldset class="control-group compact-group">
+            <legend>更在意</legend>
+            <div class="preference-row" id="preferenceControl">
+              <button type="button" data-preference="light" aria-pressed="false">轻便</button>
+              <button class="active" type="button" data-preference="balanced" aria-pressed="true">均衡</button>
+              <button type="button" data-preference="power" aria-pressed="false">性能</button>
+            </div>
+          </fieldset>
+        </form>
+      </aside>
+
+      <section class="results-panel" aria-live="polite">
+        <div class="results-head">
+          <div>
+            <p class="eyebrow" id="resultEyebrow">给她的购机候选</p>
+            <h2>预算内，优先看这些</h2>
+          </div>
+          <div class="results-actions">
+            <a class="web-search-button" id="webSearchButton" href="#" target="_blank" rel="noopener noreferrer" title="在新标签页搜索当前价位机型">全网搜同价位 <span aria-hidden="true">↗</span></a>
+            <button class="reset-button" id="resetButton" type="button" title="恢复默认条件"><span aria-hidden="true">↻</span> 重置</button>
+          </div>
+        </div>
+
+        <div class="match-note" id="matchNote">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          已按 4 项条件重新排序
+        </div>
+
+        <div class="product-list" id="productList"></div>
+
+        <a class="all-models-search" id="allModelsSearchButton" href="#" target="_blank" rel="noopener noreferrer" title="在新标签页搜索网上所有笔记本机型">
+          <span><strong>搜索网上所有机型</strong><small>全品牌 · 全价位 · 2026 笔记本参考</small></span>
+          <span class="all-models-search-arrow" aria-hidden="true">↗</span>
+        </a>
+
+        <div class="result-footer">
+          <div>
+            <strong>先留一份清单，再去比价</strong>
+            <span>推荐价格为常见活动价区间，开学季可能更低。</span>
+          </div>
+          <button class="primary-button" id="generateButton" type="button">生成选配清单 <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="summaryDialog" class="summary-dialog">
+      <button class="dialog-close" id="dialogClose" type="button" aria-label="关闭" title="关闭">×</button>
+      <p class="eyebrow">你的选配清单</p>
+      <h2 id="dialogTitle">大学四年电脑候选</h2>
+      <div class="summary-meta" id="summaryMeta"></div>
+      <ol id="summaryList"></ol>
+      <button class="primary-button wide" id="copyButton" type="button">复制清单</button>
+    </dialog>
+
+    <div class="toast" id="toast" role="status">已复制到剪贴板</div>
+
+    <script src="catalog.generated.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
