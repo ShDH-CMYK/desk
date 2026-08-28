@@ -1,0 +1,13 @@
+{
+  "name": "college-laptop-picker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "面向大学生的 Windows 笔记本选配工具",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
