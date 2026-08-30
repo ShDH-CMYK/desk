@@ -27,13 +27,13 @@
         <div class="panel-heading">
           <p class="eyebrow">你的购机条件</p>
           <h1>把钱花在<br /><span>真正用得到</span>的地方</h1>
-          <p class="intro">先定预算和日常用途，马上得到一份适合大学四年的电脑清单。</p>
+          <p class="intro">先定专业、预算和日常用途，马上得到一份适合大学四年的电脑清单。</p>
         </div>
 
         <div class="demand-search">
           <label for="demandInput">一句话描述需求</label>
           <div class="demand-search-row">
-            <input id="demandInput" type="search" autocomplete="off" placeholder="例如：6000 元，轻薄编程" />
+            <input id="demandInput" type="search" autocomplete="off" placeholder="例如：计算机专业，6000 元轻薄编程" />
             <button id="demandSearchButton" type="button" aria-label="搜索需求" title="解析需求">↗</button>
           </div>
           <small id="demandHint">支持预算、用途、轻薄或性能关键词</small>
@@ -46,6 +46,23 @@
               <button class="segment active" type="button" data-track="stem" aria-pressed="true">理工科</button>
               <button class="segment" type="button" data-track="nonStem" aria-pressed="false">非理工科</button>
             </div>
+          </fieldset>
+
+          <fieldset class="control-group major-group">
+            <label for="majorInput">你的专业</label>
+            <input id="majorInput" class="major-input" type="search" list="majorOptions" autocomplete="off" placeholder="搜索专业，例如：计算机、建筑、经管" />
+            <datalist id="majorOptions">
+              <option value="计算机科学 / 软件工程"></option>
+              <option value="数学 / 理学"></option>
+              <option value="电子 / 机械 / 工科"></option>
+              <option value="建筑 / 城规"></option>
+              <option value="视觉传达 / 工业设计"></option>
+              <option value="数字媒体 / 影视"></option>
+              <option value="经管 / 财会"></option>
+              <option value="文科 / 法学 / 语言"></option>
+              <option value="教育 / 医学"></option>
+            </datalist>
+            <small class="major-hint" id="majorHint">输入专业关键词，匹配后会立即更新推荐。</small>
           </fieldset>
 
           <fieldset class="control-group budget-group">
@@ -85,7 +102,7 @@
       <section class="results-panel" aria-live="polite">
         <div class="results-head">
           <div>
-            <p class="eyebrow" id="resultEyebrow">给她的购机候选</p>
+            <p class="eyebrow" id="resultEyebrow">理工科方向候选</p>
             <h2>预算内，优先看这些</h2>
           </div>
           <div class="results-actions">
@@ -96,8 +113,9 @@
 
         <div class="match-note" id="matchNote">
           <span class="pulse-dot" aria-hidden="true"></span>
-          已按 4 项条件重新排序
+          已按专业、预算、用途和偏好重新排序
         </div>
+        <div class="price-status" id="priceStatus">价格等待全网核验</div>
 
         <div class="product-list" id="productList"></div>
 

@@ -62,16 +62,38 @@ function candidateEvidence(candidate, result) {
   return matched.length >= Math.min(2, tokens.length) ? matched.length * 2 : 0;
 }
 
+function extractPrices(value = "") {
+  const prices = [];
+  const text = cleanHtml(value);
+  const patterns = [
+    /[¥￥]\s*([\d,]+(?:\.\d+)?)\s*(万)?/gi,
+    /([\d,]+(?:\.\d+)?)\s*(万)?\s*(?:元|块|人民币)/gi
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const amount = Number(match[1].replace(/,/g, "")) * (match[2] ? 10000 : 1);
+      if (Number.isFinite(amount) && amount >= 1000 && amount <= 50000) prices.push(Math.round(amount));
+    }
+  }
+  return [...new Set(prices)];
+}
+
 function rankCandidatesWithWebEvidence(candidates, webResults) {
   return candidates
     .map(candidate => {
       const matchingResults = webResults
         .map(result => ({ result, score: candidateEvidence(candidate, result) }))
         .filter(item => item.score > 0);
+      const priceMatches = matchingResults.flatMap(item => extractPrices(`${item.result.title} ${item.result.snippet}`).map(price => ({ price, result: item.result })));
+      const price = priceMatches.length
+        ? priceMatches.sort((a, b) => a.price - b.price)[Math.floor(priceMatches.length / 2)]
+        : null;
       return {
         ...candidate,
         webScore: matchingResults.reduce((total, item) => total + item.score, 0),
-        sources: matchingResults.slice(0, 3).map(item => item.result)
+        sources: matchingResults.slice(0, 3).map(item => item.result),
+        livePrice: price?.price || null,
+        priceSource: price?.result || null
       };
     })
     .sort((a, b) => b.webScore - a.webScore || a.price - b.price);
@@ -115,7 +137,7 @@ async function handleWebRecommendations(request, response) {
     if (!candidates.length) return sendJson(response, 400, { error: "No candidates supplied" });
 
     const names = candidates.map(candidate => `"${candidate.name}"`).join(" OR ");
-    const context = [body.track, body.use, body.preference, body.query].filter(Boolean).join(" ");
+    const context = [body.major, body.track, body.use, body.preference, body.query].filter(Boolean).join(" ");
     const query = `2026 笔记本电脑 评测 价格 ${context} ${names}`;
     const webResults = await searchBing(query);
     sendJson(response, 200, {
@@ -169,4 +191,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer, parseBingResults, rankCandidatesWithWebEvidence };
+module.exports = { createServer, parseBingResults, rankCandidatesWithWebEvidence, extractPrices };

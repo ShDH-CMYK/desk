@@ -36,6 +36,9 @@ function loadPicker(overrides = {}) {
     "#webSearchButton": createElement({ href: "" }),
     "#allModelsSearchButton": createElement({ href: "" }),
     "#trackControl": createElement(),
+    "#majorInput": createElement({ value: "" }),
+    "#majorHint": createElement(),
+    "#priceStatus": createElement(),
     "#useControl": createElement(),
     "#preferenceControl": createElement(),
     "#matchNote": createElement({ lastChild: { textContent: "" } }),
@@ -73,6 +76,11 @@ function clickChoice(elements, selector, dataKey, value) {
   button.closest = () => button;
   button.parentElement = { querySelectorAll: () => [button] };
   elements[selector].listeners.click({ target: button });
+}
+
+function chooseMajor(elements, value) {
+  elements["#majorInput"].value = value;
+  elements["#majorInput"].listeners.input();
 }
 
 test("拖动最低预算到上限时不会改变最高预算", () => {
@@ -206,6 +214,36 @@ test("全网证据返回后会重新排序推荐机型", async () => {
   assert.match(elements["#productList"].innerHTML, /全网来源 1/);
 });
 
+test("全网价格返回后会更新卡片价格和状态", async () => {
+  let scheduledSearch;
+  const elements = loadPicker({
+    setTimeout(callback) { scheduledSearch = callback; return 1; },
+    async fetch() {
+      return {
+        ok: true,
+        async json() {
+          return {
+            resultCount: 6,
+            recommendations: [{
+              id: 96,
+              webScore: 30,
+              livePrice: 5999,
+              priceSource: { title: "惠普活动价", url: "https://example.com/hp-price" },
+              sources: []
+            }]
+          };
+        }
+      };
+    }
+  });
+
+  await scheduledSearch();
+
+  assert.match(elements["#productList"].innerHTML, /class="price">¥5,999/, elements["#priceStatus"].textContent);
+  assert.match(elements["#productList"].innerHTML, /全网核验/);
+  assert.match(elements["#priceStatus"].textContent, /价格已更新/);
+});
+
 test("本地推荐库只包含Windows机型", () => {
   const elements = loadPicker();
 
@@ -252,4 +290,22 @@ test("明确本地AI需求才提高独显机型优先级", () => {
 
   assert.match(elements["#productList"].innerHTML, /RTX/);
   assert.match(elements["#productList"].innerHTML, /class="profile-tag power">游戏本/);
+});
+
+test("专业选择会改变推荐并同步方向", () => {
+  const elements = loadPicker();
+  const initial = elements["#productList"].innerHTML;
+  chooseMajor(elements, "architecture");
+
+  assert.notEqual(elements["#productList"].innerHTML, initial);
+  assert.match(elements["#resultEyebrow"].textContent, /理工科方向候选/);
+  assert.match(elements["#majorHint"].textContent, /建筑/);
+});
+
+test("非理工专业优先轻薄或全能机型", () => {
+  const elements = loadPicker();
+  chooseMajor(elements, "humanities");
+
+  assert.match(elements["#resultEyebrow"].textContent, /非理工科方向候选/);
+  assert.doesNotMatch(elements["#productList"].innerHTML, /class="profile-tag power">游戏本/);
 });

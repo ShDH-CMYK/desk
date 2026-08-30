@@ -209,6 +209,22 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
 
 .segment.active { background: var(--white); box-shadow: 0 2px 8px rgba(18, 35, 28, 0.08); }
 
+.major-group > label { display: block; margin-bottom: 12px; font-size: 13px; font-weight: 900; }
+.major-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 38px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+}
+.major-input:focus-visible { outline: 3px solid rgba(18, 35, 28, 0.35); outline-offset: 3px; }
+.major-hint { display: block; margin-top: 8px; color: var(--muted); font-size: 10px; line-height: 1.45; }
+
 .group-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .group-label-row output { font-family: Consolas, monospace; font-size: 15px; font-weight: 900; white-space: nowrap; }
 
@@ -304,6 +320,7 @@ fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
   font-size: 11px;
 }
 .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #35a866; box-shadow: 0 0 0 4px #def4e7; }
+.price-status { margin: -7px 0 16px; color: var(--muted); font: 10px Consolas, monospace; }
 
 .product-list { display: grid; gap: 10px; }
 .all-models-search {

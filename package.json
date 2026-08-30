@@ -5,7 +5,7 @@
   "description": "面向大学生的 Windows 笔记本选配工具",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test tests/budget-range.test.js tests/web-recommendation.test.js"
   },
   "engines": {
     "node": ">=18"

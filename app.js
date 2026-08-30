@@ -37,12 +37,38 @@ const labels = {
   use: { study: "网课办公", code: "编程开发", design: "设计剪辑", game: "游戏竞技" },
   preference: { light: "轻便优先", balanced: "均衡优先", power: "性能优先" },
   profile: { light: "轻薄本", balanced: "全能本", power: "游戏本" },
-  track: { stem: "理工科", nonStem: "非理工科" }
+  track: { stem: "理工科", nonStem: "非理工科" },
+  major: {
+    undecided: "暂未确定", computer: "计算机科学 / 软件工程", science: "数学 / 理学",
+    engineering: "电子 / 机械 / 工科", architecture: "建筑 / 城规", design: "视觉传达 / 工业设计",
+    media: "数字媒体 / 影视", business: "经管 / 财会", humanities: "文科 / 法学 / 语言", education: "教育 / 医学"
+  }
 };
+
+const majorProfiles = {
+  undecided: { hint: "选择专业后，会优先匹配对应软件和使用场景。" },
+  computer: { track: "stem", uses: ["code"], profiles: ["balanced", "light"], minMemory: 32, hint: "编程开发优先 32GB 内存和稳定的多任务性能；没有本地 AI 需求不强推独显。" },
+  science: { track: "stem", uses: ["code"], profiles: ["balanced", "light"], minMemory: 32, hint: "数学与理学更看重长时间计算、编程和安静稳定的多任务体验。" },
+  engineering: { track: "stem", uses: ["code", "design"], profiles: ["balanced", "power"], minMemory: 32, hint: "电子、机械等工科兼顾编程、仿真和工程软件，优先均衡扩展性。" },
+  architecture: { track: "stem", uses: ["design"], profiles: ["power", "balanced"], needsGpu: true, minMemory: 32, hint: "建筑与城规常用 CAD、建模和渲染，优先独显、32GB 内存和大屏。" },
+  design: { track: "nonStem", uses: ["design"], profiles: ["light", "balanced"], needsOled: true, hint: "视觉与工业设计优先色彩表现和便携性，屏幕素质比盲目堆显卡更重要。" },
+  media: { track: "nonStem", uses: ["design"], profiles: ["power", "light"], needsOled: true, hint: "数字媒体与影视按剪辑、调色强度选择，优先好屏幕，重度渲染再考虑独显。" },
+  business: { track: "nonStem", uses: ["study"], profiles: ["light", "balanced"], needsBattery: true, hint: "经管与财会以 Office、数据表格和移动办公为主，优先续航、键盘和稳定性。" },
+  humanities: { track: "nonStem", uses: ["study"], profiles: ["light", "balanced"], needsBattery: true, hint: "文科、法学和语言专业优先轻便、续航和舒适键盘，不为用不到的显卡买单。" },
+  education: { track: "nonStem", uses: ["study"], profiles: ["light", "balanced"], needsBattery: true, hint: "教育与医学常见需求是文档、课件和资料检索，优先便携、续航和可靠售后。" }
+};
+
+const majorKeywords = [
+  ["computer", /计算机|软件工程|编程专业|程序员/i], ["science", /数学专业|理学|物理|化学/i],
+  ["engineering", /电子|电气|自动化|机械|工科/i], ["architecture", /建筑|城规|城乡规划/i],
+  ["design", /视觉传达|工业设计|设计专业/i], ["media", /数字媒体|影视|动画|传媒/i],
+  ["business", /经管|财会|会计|金融|工商/i], ["humanities", /文科|法学|语言|中文|历史|哲学/i],
+  ["education", /教育|师范|医学|临床|护理/i]
+];
 
 const BUDGET_MIN = 3000;
 const BUDGET_MAX = 30000;
-const state = { track: "stem", min: 4000, max: 8000, use: "study", preference: "balanced", query: "", saved: new Set() };
+const state = { track: "stem", major: "undecided", min: 4000, max: 8000, use: "study", preference: "balanced", query: "", saved: new Set() };
 
 const minBudget = document.querySelector("#minBudget");
 const maxBudget = document.querySelector("#maxBudget");
@@ -56,10 +82,16 @@ const toast = document.querySelector("#toast");
 const demandInput = document.querySelector("#demandInput");
 const demandSearchButton = document.querySelector("#demandSearchButton");
 const demandHint = document.querySelector("#demandHint");
+const majorInput = document.querySelector("#majorInput");
+const majorHint = document.querySelector("#majorHint");
+const priceStatus = document.querySelector("#priceStatus");
 const webSearchButton = document.querySelector("#webSearchButton");
 const allModelsSearchButton = document.querySelector("#allModelsSearchButton");
 let currentRecommendations = [];
 let webEvidence = new Map();
+let livePrices = new Map();
+let livePriceSources = new Map();
+let lastPriceUpdate = null;
 let webSearchTimer;
 let webSearchRequest = 0;
 
@@ -67,9 +99,25 @@ const API_BASE = typeof location !== "undefined" && location.protocol === "file:
 
 const formatPrice = value => `¥${value.toLocaleString("zh-CN")}`;
 const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+const getLaptopPrice = laptop => {
+  const livePrice = livePrices.get(laptop.id);
+  return Number.isFinite(livePrice) ? livePrice : laptop.price;
+};
+const formatUpdateTime = value => value ? new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit" }).format(value) : "";
+function setPriceStatus(message) {
+  if (priceStatus) priceStatus.textContent = message;
+}
 
 function clampBudget(value) {
   return Math.max(BUDGET_MIN, Math.min(BUDGET_MAX, Math.round(value / 500) * 500));
+}
+
+function matchMajorKey(query) {
+  const value = query.trim();
+  if (!value) return null;
+  if (labels.major[value]) return value;
+  const exact = Object.entries(labels.major).find(([key, label]) => key !== "undecided" && (value === label || label.includes(value)));
+  return exact?.[0] || majorKeywords.find(([, pattern]) => pattern.test(value))?.[0] || null;
 }
 
 function parseDemandQuery(query) {
@@ -97,8 +145,15 @@ function parseDemandQuery(query) {
   else if (/设计|剪辑|视频|建模|ps|pr/i.test(query)) state.use = "design";
   else if (/网课|办公|论文|学习|追剧/i.test(query)) state.use = "study";
 
-  if (/理工|工科|计算机|软件|电气|自动化|机械|土木/i.test(query)) state.track = "stem";
-  else if (/非理工|文科|法学|经管|财会|语言|新闻|教育/i.test(query)) state.track = "nonStem";
+  if (/非理工|文科|法学|经管|财会|语言|新闻|教育|医学/i.test(query)) state.track = "nonStem";
+  else if (/理工|工科|计算机|软件|电气|自动化|机械|土木|建筑|理学|数学/i.test(query)) state.track = "stem";
+
+  const matchedMajor = matchMajorKey(query);
+  if (matchedMajor) {
+    state.major = matchedMajor;
+    const profile = majorProfiles[state.major];
+    if (profile.track) state.track = profile.track;
+  }
 
   if (/轻薄|轻便|便携|出门|续航/i.test(query)) state.preference = "light";
   else if (/性能|显卡|高刷|帧率|渲染|电竞|游戏|本地部署|cuda/i.test(query)) state.preference = "power";
@@ -112,6 +167,8 @@ function syncControls() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", active);
   });
+  majorInput.value = state.major === "undecided" ? "" : labels.major[state.major];
+  majorHint.textContent = majorProfiles[state.major]?.hint || majorProfiles.undecided.hint;
   document.querySelectorAll("[data-use]").forEach(button => {
     const active = button.dataset.use === state.use;
     button.classList.toggle("active", active);
@@ -129,7 +186,8 @@ function buildSearchUrl(query) {
 }
 
 function buildBudgetSearchUrl() {
-  const query = `大学生笔记本电脑 ${state.min}-${state.max}元 ${labels.use[state.use]} ${state.preference === "light" ? "轻薄" : state.preference === "power" ? "高性能" : "均衡"}${state.query ? ` ${state.query}` : ""}`;
+  const major = state.major === "undecided" ? "" : ` ${labels.major[state.major]}`;
+  const query = `大学生笔记本电脑 ${state.min}-${state.max}元${major} ${labels.use[state.use]} ${state.preference === "light" ? "轻薄" : state.preference === "power" ? "高性能" : "均衡"}${state.query ? ` ${state.query}` : ""}`;
   return buildSearchUrl(query);
 }
 
@@ -138,7 +196,7 @@ function buildAllModelsSearchUrl() {
 }
 
 function buildProductSearchUrl(laptop) {
-  return buildSearchUrl(`${laptop.name} ${laptop.price}元 价格`);
+  return buildSearchUrl(`${laptop.name} ${getLaptopPrice(laptop)}元 价格`);
 }
 
 function laptopFacts(laptop) {
@@ -178,12 +236,28 @@ function scoreExplicitNeeds(laptop) {
   return (facts.hasDiscreteGpu ? 4 : -5) + (facts.memory >= 32 ? 2 : 0);
 }
 
+function scoreMajorFit(laptop) {
+  const profile = majorProfiles[state.major];
+  if (!profile || state.major === "undecided") return 0;
+  const facts = laptopFacts(laptop);
+  let score = 0;
+  if (profile.uses?.some(use => laptop.uses.includes(use))) score += 6;
+  if (profile.profiles?.includes(laptop.profile)) score += 3;
+  if (profile.minMemory && facts.memory >= profile.minMemory) score += 2;
+  if (profile.needsGpu) score += facts.hasDiscreteGpu ? 4 : -4;
+  if (profile.needsOled) score += facts.hasOled ? 2 : 0;
+  if (profile.needsBattery) score += facts.weight <= 1.6 ? 2 : 0;
+  return score;
+}
+
 function scoreLaptop(laptop) {
   let score = 0;
-  if (laptop.price >= state.min && laptop.price <= state.max) score += 7;
-  else score -= Math.min(6, Math.abs(laptop.price - (laptop.price < state.min ? state.min : state.max)) / 700);
+  const price = getLaptopPrice(laptop);
+  if (price >= state.min && price <= state.max) score += 7;
+  else score -= Math.min(6, Math.abs(price - (price < state.min ? state.min : state.max)) / 700);
   score += scoreUseFit(laptop);
   score += scoreTrackFit(laptop);
+  score += scoreMajorFit(laptop);
   score += scoreExplicitNeeds(laptop);
   if (laptop.uses.includes(state.use)) score += 5;
   if (laptop.profile === state.preference) score += 4;
@@ -194,8 +268,8 @@ function scoreLaptop(laptop) {
 
 function getRecommendations() {
   return laptops
-    .filter(laptop => laptop.price >= state.min && laptop.price <= state.max)
-    .sort((a, b) => scoreLaptop(b) - scoreLaptop(a) || a.price - b.price)
+    .filter(laptop => getLaptopPrice(laptop) >= state.min && getLaptopPrice(laptop) <= state.max)
+    .sort((a, b) => scoreLaptop(b) - scoreLaptop(a) || getLaptopPrice(a) - getLaptopPrice(b))
     .slice(0, 3);
 }
 
@@ -231,6 +305,8 @@ function renderProducts() {
   productList.innerHTML = currentRecommendations.map((laptop, index) => {
     const saved = state.saved.has(laptop.id);
     const evidence = webEvidence.get(laptop.id);
+    const price = getLaptopPrice(laptop);
+    const hasLivePrice = livePrices.has(laptop.id);
     const sourceLinks = (evidence?.sources || []).slice(0, 2).map((source, sourceIndex) => `<a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(source.title)}">来源 ${sourceIndex + 1}</a>`).join("");
     return `
       <article class="product-card">
@@ -243,7 +319,7 @@ function renderProducts() {
           ${sourceLinks ? `<div class="web-sources"><b>全网来源 ${(evidence.sources || []).length}</b>${sourceLinks}</div>` : ""}
         </div>
         <div class="product-price">
-          <div><span class="price">${formatPrice(laptop.price)}</span><span class="price-label">参考价 · 下单前核价</span></div>
+          <div><span class="price">${formatPrice(price)}</span><span class="price-label">${hasLivePrice ? `全网核验 · ${formatUpdateTime(lastPriceUpdate)}` : "本地参考价 · 下单前核价"}</span></div>
           <div class="price-actions">
             <a class="product-search" href="${buildProductSearchUrl(laptop)}" target="_blank" rel="noopener noreferrer" title="搜索${laptop.name}全网价格">搜全网</a>
             <button class="save-product ${saved ? "saved" : ""}" type="button" data-save-id="${laptop.id}" aria-label="${saved ? "取消收藏" : "收藏"}${laptop.name}" title="${saved ? "取消收藏" : "收藏"}">${saved ? "♥" : "♡"}</button>
@@ -256,13 +332,14 @@ function renderProducts() {
 async function refreshWebRecommendations() {
   const candidates = laptops
     .filter(laptop => laptop.price >= state.min && laptop.price <= state.max)
-    .sort((a, b) => scoreLaptop(b) - scoreLaptop(a) || a.price - b.price)
+    .sort((a, b) => scoreLaptop(b) - scoreLaptop(a) || getLaptopPrice(a) - getLaptopPrice(b))
     .slice(0, 12)
     .map(({ id, name, price }) => ({ id, name, price }));
   if (!candidates.length) return;
 
   const requestId = ++webSearchRequest;
   document.querySelector("#matchNote").lastChild.textContent = ` 正在全网检索 ${candidates.length} 台预算内候选…`;
+  setPriceStatus("正在全网核验推荐机型价格…");
 
   try {
     if (typeof fetch !== "function") throw new Error("Fetch unavailable");
@@ -274,6 +351,7 @@ async function refreshWebRecommendations() {
         use: labels.use[state.use],
         preference: labels.preference[state.preference],
         track: labels.track[state.track],
+        major: state.major === "undecided" ? "" : labels.major[state.major],
         query: state.query
       })
     });
@@ -285,14 +363,24 @@ async function refreshWebRecommendations() {
       webScore: item.webScore || 0,
       sources: item.sources || []
     }]));
+    const priceUpdates = (data.recommendations || [])
+      .map(item => ({ ...item, livePrice: Number(item.livePrice) }))
+      .filter(item => Number.isFinite(item.livePrice) && item.livePrice >= 1000 && item.livePrice <= 50000);
+    priceUpdates.forEach(item => livePrices.set(item.id, Math.round(item.livePrice)));
+    priceUpdates.forEach(item => {
+      if (item.priceSource?.url) livePriceSources.set(item.id, item.priceSource);
+    });
+    if (priceUpdates.length) lastPriceUpdate = new Date();
     renderProducts();
     const evidenced = [...webEvidence.values()].filter(item => item.sources.length).length;
     document.querySelector("#matchNote").lastChild.textContent = ` 已搜索 ${data.resultCount || 0} 条网页结果 · ${evidenced} 台有全网证据，已重新排序`;
+    setPriceStatus(priceUpdates.length ? `价格已更新 · ${formatUpdateTime(lastPriceUpdate)} · 下单前核价` : "未找到可靠实时价格，保留本地参考价");
   } catch {
     if (requestId !== webSearchRequest) return;
     webEvidence = new Map();
     renderProducts();
     document.querySelector("#matchNote").lastChild.textContent = " 全网搜索暂不可用，当前使用本地机型库推荐";
+    setPriceStatus(lastPriceUpdate ? `全网价格暂不可用，保留上次核验价 · ${formatUpdateTime(lastPriceUpdate)}` : "全网价格暂不可用，当前显示本地参考价");
   }
 }
 
@@ -307,6 +395,7 @@ function updateAll(activeSide) {
   renderProducts();
   const countText = currentRecommendations.length ? `预算内找到 ${currentRecommendations.length} 台` : "预算内暂无匹配";
   document.querySelector("#matchNote").lastChild.textContent = ` 共 ${laptops.length} 台机型 · ${countText}，已按${labels.use[state.use]}和${labels.preference[state.preference]}排序`;
+  setPriceStatus(lastPriceUpdate ? `上次价格核验 · ${formatUpdateTime(lastPriceUpdate)} · 等待下次更新` : "价格等待全网核验");
   webSearchButton.href = buildBudgetSearchUrl();
   allModelsSearchButton.href = buildAllModelsSearchUrl();
   scheduleWebRecommendations();
@@ -329,6 +418,25 @@ function bindSingleChoice(containerId, key, dataKey) {
 bindSingleChoice("#trackControl", "track", "track");
 bindSingleChoice("#useControl", "use", "use");
 bindSingleChoice("#preferenceControl", "preference", "preference");
+majorInput.addEventListener("input", () => {
+  const query = majorInput.value.trim();
+  if (!query) {
+    state.major = "undecided";
+    syncControls();
+    updateAll();
+    return;
+  }
+  const matchedMajor = matchMajorKey(query);
+  if (!matchedMajor) {
+    majorHint.textContent = "暂未匹配，请输入更完整的专业名称或从提示中选择。";
+    return;
+  }
+  state.major = matchedMajor;
+  const profile = majorProfiles[state.major];
+  if (profile.track) state.track = profile.track;
+  syncControls();
+  updateAll();
+});
 minBudget.addEventListener("input", () => updateAll("min"));
 maxBudget.addEventListener("input", () => updateAll("max"));
 
@@ -342,7 +450,7 @@ productList.addEventListener("click", event => {
 });
 
 document.querySelector("#resetButton").addEventListener("click", () => {
-  Object.assign(state, { track: "stem", min: 4000, max: 8000, use: "study", preference: "balanced", query: "" });
+  Object.assign(state, { track: "stem", major: "undecided", min: 4000, max: 8000, use: "study", preference: "balanced", query: "" });
   minBudget.value = state.min;
   maxBudget.value = state.max;
   demandInput.value = "";
@@ -359,7 +467,7 @@ function applyDemandSearch() {
   }
   parseDemandQuery(query);
   syncControls();
-  demandHint.textContent = `已识别：${formatPrice(state.min)}—${formatPrice(state.max)} · ${labels.use[state.use]} · ${labels.preference[state.preference]}`;
+  demandHint.textContent = `已识别：${formatPrice(state.min)}—${formatPrice(state.max)} · ${state.major === "undecided" ? "未指定专业" : labels.major[state.major]} · ${labels.use[state.use]} · ${labels.preference[state.preference]}`;
   updateAll();
 }
 
@@ -369,9 +477,9 @@ demandInput.addEventListener("keydown", event => { if (event.key === "Enter") ap
 function openSummary(useSaved = false) {
   const chosen = useSaved ? laptops.filter(item => state.saved.has(item.id)) : currentRecommendations;
   document.querySelector("#dialogTitle").textContent = useSaved ? "我收藏的电脑" : `${labels.track[state.track]}大学四年电脑候选`;
-  document.querySelector("#summaryMeta").innerHTML = `<span>${formatPrice(state.min)}—${formatPrice(state.max)}</span><span>${labels.use[state.use]}</span><span>${labels.preference[state.preference]}</span>`;
+  document.querySelector("#summaryMeta").innerHTML = `<span>${formatPrice(state.min)}—${formatPrice(state.max)}</span><span>${state.major === "undecided" ? "未指定专业" : labels.major[state.major]}</span><span>${labels.use[state.use]}</span><span>${labels.preference[state.preference]}</span>`;
   document.querySelector("#summaryList").innerHTML = chosen.length
-    ? chosen.map(item => `<li><strong>${item.name} · ${formatPrice(item.price)}</strong><span>${item.chip} / ${item.screen} / ${item.weight}</span></li>`).join("")
+    ? chosen.map(item => `<li><strong>${item.name} · ${formatPrice(getLaptopPrice(item))}</strong><span>${item.chip} / ${item.screen} / ${item.weight}</span></li>`).join("")
     : useSaved
       ? "<li><strong>还没有收藏</strong><span>点一下电脑右侧的爱心，再回来查看。</span></li>"
       : "<li><strong>当前预算内没有合适机型</strong><span>调整价格区间后会立即重新推荐。</span></li>";
@@ -384,8 +492,8 @@ document.querySelector("#dialogClose").addEventListener("click", () => summaryDi
 summaryDialog.addEventListener("click", event => { if (event.target === summaryDialog) summaryDialog.close(); });
 
 document.querySelector("#copyButton").addEventListener("click", async () => {
-  const lines = currentRecommendations.map((item, index) => `${index + 1}. ${item.name}（${formatPrice(item.price)}）— ${item.chip} / ${item.screen} / ${item.weight}`);
-  const text = `课桌配置局选配清单\n预算：${formatPrice(state.min)}—${formatPrice(state.max)}\n用途：${labels.use[state.use]} · ${labels.preference[state.preference]}\n\n${lines.join("\n")}`;
+  const lines = currentRecommendations.map((item, index) => `${index + 1}. ${item.name}（${formatPrice(getLaptopPrice(item))}）— ${item.chip} / ${item.screen} / ${item.weight}`);
+  const text = `课桌配置局选配清单\n专业：${state.major === "undecided" ? "未指定专业" : labels.major[state.major]}\n预算：${formatPrice(state.min)}—${formatPrice(state.max)}\n用途：${labels.use[state.use]} · ${labels.preference[state.preference]}\n\n${lines.join("\n")}`;
   try {
     await navigator.clipboard.writeText(text);
     toast.textContent = "已复制到剪贴板";
@@ -397,3 +505,7 @@ document.querySelector("#copyButton").addEventListener("click", async () => {
 });
 
 updateAll();
+
+if (typeof setInterval === "function") {
+  setInterval(() => scheduleWebRecommendations(), 5 * 60 * 1000);
+}
